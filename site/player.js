@@ -1,12 +1,14 @@
 import { playHls, stopHls } from './hls-player.js?v=sync-20261112';
 import { configureTransport, seekPlayback, playbackTime, playbackDuration, recoverCompatiblePlayback, ensureCompatibleAudio, selectedServerAudio } from './transport.js?v=sync-20261112';
-import { searchSources, sortSources, matchMovieSources } from './sources.js?v=movie-match-2';
+import { searchSources, sortSources, matchMovieSources } from './sources.js?v=series-1';
 import { setControlTitle } from './controls.js?v=sync-20261112';
+import { matchEpisodeSources, fileForEpisode } from './series.js?v=series-1';
 const BASE = 'https://158-180-61-121.sslip.io/dimovie-player';
 const $ = id => document.getElementById(id);
 let directMode = false;
 let token = '', active = false, pollTimer, operation, playbackRevision = 0;
-let currentMovie = {}, currentImdb = '', sourceController, sourceLoading = false, sessionPromise;
+let currentMovie = {}, currentImdb = '', currentEpisode = null, sourceController, sourceLoading = false, sessionPromise;
+let loadedFiles = [], loadedHash = '';
 const video = $('embedded-video');
 async function call(path, data = {}, signal) {
   if (path !== '/session' && !token) {
@@ -48,7 +50,7 @@ export async function stopPlayer() {
   operation?.abort(); clearTimeout(pollTimer);
   configureTransport();
   video.pause(); video.removeAttribute('src'); video.load();
-  $('file-picker').hidden = true;
+  $('file-picker').hidden = true; loadedFiles = []; loadedHash = '';
   $('center-play').hidden = false; $('video-hint').hidden = false; $('torrent-stats').textContent = '';
   active = false;
   if (token) {
@@ -59,13 +61,29 @@ export function openPlayer(title = '', poster = '', imdb = '', movie = {}) {
   $('anime-options').hidden = true; $('toggle-source').hidden = false;
   $('anime-panel').hidden = true; $('source-panel').hidden = false; $('player-setup').hidden = false; $('toggle-source').textContent = 'Выбрать источник';
   $('video-hint').textContent = 'Выбери источник ниже, чтобы начать просмотр';
-  currentMovie = {title, ...movie};
+  currentMovie = {title, ...movie}; currentEpisode = movie.episode || null;
   setControlTitle(title || 'DIMovie');
   $('player-heading').textContent = 'Смотреть онлайн';
   video.setAttribute('aria-label', title ? `Видео: ${title}` : 'Видеоплеер');
   if (poster) video.poster = poster; else video.removeAttribute('poster');
   currentImdb = imdb;
   findSources();
+}
+// Switch to another episode of the open series without interrupting what is playing.
+export function selectEpisode(title, episode, autoPlay = false) {
+  currentMovie = {...currentMovie, title, episode}; currentEpisode = episode;
+  setControlTitle(title);
+  video.setAttribute('aria-label', `Видео: ${title}`);
+  return findSources(autoPlay ? loadedHash : null);
+}
+// A season pack is already loaded: play the episode's file from it.
+export async function playEpisodeFromLoaded(episode) {
+  if (!active || !loadedFiles.length) return false;
+  const file = fileForEpisode(loadedFiles, episode.season, episode.episode);
+  if (!file) return false;
+  $('video-file').value = String(file.id);
+  await startVideo();
+  return true;
 }
 let displayedSources = [], sourceCards = new Map(), sortMode = '', sortAscending = false, sortLanguage = 'ru';
 function applySourceSort() {
@@ -81,23 +99,30 @@ for (const mode of ['quality','language','peers']) $('sort-' + mode).addEventLis
   else sortAscending = sortMode === mode ? !sortAscending : false;
   sortMode = mode; applySourceSort();
 });
-async function findSources() {
+async function findSources(autoPlayHash = null) {
+  if (autoPlayHash !== null && typeof autoPlayHash !== 'string') autoPlayHash = null;
   sourceController?.abort(); sourceController = new AbortController();
   const signal = sourceController.signal;
   $('source-list').replaceChildren();
   displayedSources = []; sourceCards = new Map(); $('source-sorting').hidden = true;
   $('refresh-sources').disabled = true;
+  if (currentMovie.series && !currentEpisode) {
+    $('sources-status').textContent = 'Выбери серию — раздачи появятся здесь.';
+    $('refresh-sources').disabled = false;
+    return;
+  }
   if (!currentImdb) {
-    $('sources-status').textContent = 'Выбери фильм в каталоге. Если у фильма нет IMDb ID, автоматический поиск недоступен.';
+    $('sources-status').textContent = currentEpisode ? 'У этого сериала нет IMDb ID — автоматический поиск раздач недоступен.' : 'Выбери фильм в каталоге. Если у фильма нет IMDb ID, автоматический поиск недоступен.';
     $('refresh-sources').disabled = false;
     return;
   }
   $('sources-status').textContent = 'Ищем доступные раздачи…';
   try {
-    const result = await searchSources(currentImdb, signal);
+    const episode = currentEpisode;
+    const result = await searchSources(currentImdb, signal, episode);
     if (signal.aborted) return;
-    const matching = matchMovieSources(result.streams, currentMovie);
-    $('sources-status').textContent = matching.length ? '' : 'Подходящие раздачи этого фильма не найдены. Явно посторонние сериальные раздачи скрыты.';
+    const matching = episode ? matchEpisodeSources(result.streams, episode.season, episode.episode) : matchMovieSources(result.streams, currentMovie);
+    $('sources-status').textContent = matching.length ? '' : episode ? 'Раздачи этой серии не найдены. Попробуй повторить поиск позже.' : 'Подходящие раздачи этого фильма не найдены. Явно посторонние сериальные раздачи скрыты.';
     if (matching.length && matching.every(source => source.seeders === 0)) $('sources-status').textContent = 'Все найденные раздачи указаны с нулём раздающих. Доступность не подтверждена.';
     if (result.unavailable?.length) $('sources-status').textContent = result.streams.length ? 'Часть источников временно недоступна.' : 'Часть источников не ответила. Попробуй повторить поиск позже.';
     displayedSources = matching;
@@ -117,10 +142,15 @@ async function findSources() {
       card.append(play); sourceCards.set(source, card);
     }
     applySourceSort();
+    if (autoPlayHash !== null && matching.length) {
+      const pick = matching.find(source => autoPlayHash && source.hash === autoPlayHash) || matching.find(source => source.seeders > 0 && !source.codecWarning) || matching[0];
+      message('Запускаем следующую серию…');
+      loadTorrent('magnet:?xt=urn:btih:' + pick.hash, pick, true);
+    } else if (autoPlayHash !== null) message('Для следующей серии нет раздач. Выбери источник вручную позже.');
   } catch (error) { if (!signal.aborted) $('sources-status').textContent = error.message; }
   finally { if (!signal.aborted) $('refresh-sources').disabled = false; }
 }
-$('refresh-sources').addEventListener('click', findSources);
+$('refresh-sources').addEventListener('click', () => findSources());
 $('torrent-form').addEventListener('submit', async event => {
   event.preventDefault();
   loadTorrent($('torrent-link').value.trim());
@@ -146,7 +176,9 @@ async function loadTorrent(link, preferred = null, autoStart = false) {
     if (!files.length) throw new Error('Видео не найдено или пиры не передали список файлов. Попробуй другую раздачу.');
     files.sort((a, b) => b.size - a.size);
     $('video-file').replaceChildren(...files.map(file => { const option = document.createElement('option'); option.value = String(file.id); option.textContent = `${file.name} · ${bytes(file.size)}`; return option; }));
-    const selected = preferred && (files.find(f => preferred.filename && f.name.split('/').pop() === preferred.filename.split('/').pop()) || files.find(f => preferred.fileIdx !== null && f.id === preferred.fileIdx + 1));
+    loadedFiles = files; loadedHash = /^magnet:\?xt=urn:btih:([a-f\d]{40})/i.exec(link)?.[1]?.toLowerCase() || '';
+    const selected = (preferred && (files.find(f => preferred.filename && f.name.split('/').pop() === preferred.filename.split('/').pop()) || files.find(f => preferred.fileIdx !== null && f.id === preferred.fileIdx + 1)))
+      || (currentEpisode && fileForEpisode(files, currentEpisode.season, currentEpisode.episode));
     if (selected) $('video-file').value = String(selected.id);
     $('file-picker').hidden = false; message('Выбери файл и нажми «Смотреть».');
     statistics();

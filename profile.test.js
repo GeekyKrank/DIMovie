@@ -8,7 +8,7 @@ test('Nickname profiles normalize names and explicitly use public library API wi
   globalThis.fetch=async(url,options)=>{
     assert.equal(url,'https://158-180-61-121.sslip.io/dimovie-library/library');
     assert.equal(options.credentials,'omit');
-    assert.deepEqual(JSON.parse(options.body),{nick:'test_nick',action:'get'});
+    assert.deepEqual(JSON.parse(options.body),{nick:'test_nick',action:'get',series:true});
     return new Response(JSON.stringify({nick:'test_nick',movies:[]}));
   };
   try{assert.deepEqual((await profileLibrary('TEST_NICK')).movies,[]);}finally{globalThis.fetch=original;}

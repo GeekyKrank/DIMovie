@@ -44,10 +44,10 @@ export function mergeSources(groups) {
   }
   return [...seen.values()].sort((a, b) => Number(b.russian) - Number(a.russian) || (b.seeders || 0) - (a.seeders || 0)).slice(0, 120);
 }
-async function requestProvider(provider, imdb, signal) {
+async function requestProvider(provider, id, signal, type = 'movie') {
   const timeout = AbortSignal.timeout(20_000);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const response = await fetch(`${provider.base}/stream/movie/${imdb}.json`, { signal: combined, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
+  const response = await fetch(`${provider.base}/stream/${type}/${id}.json`, { signal: combined, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const reader = response.body.getReader();
   const chunks = []; let size = 0;
@@ -67,12 +67,15 @@ async function requestProvider(provider, imdb, signal) {
   for (const stream of streams) if (stream.name === 'Torrentio' && provider.name === 'MediaFusion') stream.name = 'MediaFusion';
   return { streams, provider: provider.name };
 }
-export async function searchSources(imdb, signal) {
-  if (!/^tt\d{5,12}$/.test(imdb)) throw new Error('У фильма нет корректного IMDb ID.');
+// episode: {season, episode} for a series, Stremio id "tt…:season:episode".
+export async function searchSources(imdb, signal, episode = null) {
+  if (!/^tt\d{5,12}$/.test(imdb)) throw new Error(episode ? 'У сериала нет корректного IMDb ID.' : 'У фильма нет корректного IMDb ID.');
+  if (episode && !(Number.isInteger(episode.season) && episode.season >= 0 && episode.season < 1000 && Number.isInteger(episode.episode) && episode.episode > 0 && episode.episode < 10000)) throw new Error('Некорректный номер серии.');
   signal?.throwIfAborted();
-  const saved = cache.get(imdb);
+  const id = episode ? `${imdb}:${episode.season}:${episode.episode}` : imdb;
+  const saved = cache.get(id);
   if (saved?.expires > Date.now()) return saved.data;
-  const results = await Promise.allSettled(SOURCE_PROVIDERS.map(provider => requestProvider(provider, imdb, signal)));
+  const results = await Promise.allSettled(SOURCE_PROVIDERS.map(provider => requestProvider(provider, id, signal, episode ? 'series' : 'movie')));
   signal?.throwIfAborted();
   const groups = [], unavailable = [];
   results.forEach((result, index) => {
@@ -83,7 +86,7 @@ export async function searchSources(imdb, signal) {
   const data = { streams: mergeSources(groups), provider: groups.map(group => group.provider).join(' · '), unavailable };
   // A partial failure should recover promptly instead of persisting for five minutes.
   if (cache.size >= 12) cache.delete(cache.keys().next().value);
-  cache.set(imdb, { data, expires: Date.now() + (unavailable.length ? 30_000 : 300_000) });
+  cache.set(id, { data, expires: Date.now() + (unavailable.length ? 30_000 : 300_000) });
   return data;
 }
 

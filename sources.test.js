@@ -44,6 +44,19 @@ test('Client uses fixed providers, omits credentials and caches fresh results', 
   } finally {globalThis.fetch=original;}
 });
 
+test('Series episode uses the Stremio series id and its own cache entry', async () => {
+  const original=globalThis.fetch, urls=[];
+  globalThis.fetch=async url=>{urls.push(url);return new Response(JSON.stringify({streams:[]}),{status:200});};
+  try {
+    await searchSources('tt0944947',undefined,{season:1,episode:3});
+    await searchSources('tt0944947',undefined,{season:1,episode:4});
+    assert.ok(urls.includes('https://torrentio.strem.fun/stream/series/tt0944947:1:3.json'));
+    assert.ok(urls.includes('https://torrentio.strem.fun/stream/series/tt0944947:1:4.json'));
+    assert.equal(urls.length,8);
+    await assert.rejects(searchSources('tt0944947',undefined,{season:1,episode:0}),/серии/);
+  } finally {globalThis.fetch=original;}
+});
+
 test('Merging providers deduplicates file hashes and combines language hints', () => {
   const stream={hash:'a'.repeat(40),fileIdx:0,russian:false,ukrainian:true,seeders:1};
   const merged=mergeSources([{provider:'one',streams:[stream]},{provider:'two',streams:[{...stream,russian:true,ukrainian:false,seeders:5},{...stream,fileIdx:1}]}]);

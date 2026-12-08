@@ -29,6 +29,16 @@ class LibraryTest(unittest.TestCase):
         self.store.apply(dict(nick='nick',action='add',movie={**self.movie,'animeId':1}))
         self.assertEqual(len(self.store.apply(dict(nick='nick'))['movies']),2)
 
+    def test_series_are_separate_and_hidden_from_clients_without_series_support(self):
+        self.store.apply(dict(nick='nick',action='add',movie=self.movie))
+        rows=self.store.apply(dict(nick='nick',action='add',series=True,movie={**self.movie,'tvId':1}))['movies']
+        self.assertEqual([row['id'] for row in rows],['tv-1',1])
+        self.assertEqual(rows[0]['tvId'],1)
+        # The Android app reads integer ids only, so it must never receive a series row.
+        self.assertEqual([row['id'] for row in self.store.apply(dict(nick='nick'))['movies']],[1])
+        self.assertEqual(self.store.apply(dict(nick='nick',action='remove',series=True,movie={**self.movie,'tvId':1}))['movies'][0]['id'],1)
+        with self.assertRaises(ValueError):self.store.apply(dict(nick='nick',action='add',movie={**self.movie,'tvId':1,'animeId':1}))
+
     def test_concurrent_additions_do_not_overwrite_each_other(self):
         def add(i):self.store.apply(dict(nick='nick',action='add',movie={**self.movie,'id':i}))
         with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(add,range(1,21)))

@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="DIMovie — каталог фильмов, поиск и личная библиотека.">
-  <title>DIMovie — фильмы</title>
+  <meta name="description" content="DIMovie — каталог фильмов и сериалов, поиск и личная библиотека.">
+  <title>DIMovie — фильмы и сериалы</title>
   <link rel="icon" type="image/png" href="assets/logo.png">
   <link rel="preconnect" href="https://image.tmdb.org">
   <link rel="stylesheet" href="assets/fonts/unbounded.css">
-  <link rel="stylesheet" href="style.css?v=library-header-1">
-  <script type="module" src="app.js?v=sync-20261112"></script>
+  <link rel="stylesheet" href="style.css?v=series-1">
+  <script type="module" src="app.js?v=series-1"></script>
 </head>
 <body>
   <header class="header">
     <div class="header-left"><a class="brand" href="./" aria-label="DIMovie — главная"><img src="assets/logo.png" width="46" height="46" alt=""><span>DI<span class="accent">Movie</span></span></a>
     <nav aria-label="Разделы"><button id="catalog-tab" class="nav active" aria-pressed="true">Каталог</button><button id="library-tab" class="nav" aria-pressed="false">Библиотека</button></nav></div>
     <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Название фильма…" aria-label="Поиск фильмов" maxlength="180" autocomplete="off"></label>
-    <section class="toolbar" aria-label="Категории фильмов">
-      <div class="categories" id="categories"><button data-category="movie/popular" class="chip selected" aria-pressed="true">Популярное</button><button id="anime-tab" class="chip" aria-pressed="false">Аниме</button><button data-category="movie/top_rated" class="chip" aria-pressed="false">Лучшие</button><button id="account-tab" class="chip" aria-haspopup="dialog">Войти</button></div>
+    <section class="toolbar" aria-label="Категории">
+      <div class="categories" id="categories"><div class="kind-switch" role="group" aria-label="Фильмы или сериалы"><button id="kind-movie" data-kind="movie" class="chip selected" aria-pressed="true">Фильмы</button><button id="kind-tv" data-kind="tv" class="chip" aria-pressed="false">Сериалы</button></div><button data-category="popular" class="chip selected" aria-pressed="true">Популярное</button><button id="anime-tab" class="chip" aria-pressed="false">Аниме</button><button data-category="top_rated" class="chip" aria-pressed="false">Лучшие</button><button id="account-tab" class="chip" aria-haspopup="dialog">Войти</button></div>
     </section>
 
   </header>
@@ -32,8 +32,13 @@
     <section id="watch-page" class="watch-page" hidden>
       <button id="back-catalog" class="back-catalog">← К каталогу</button>
       <article id="movie-content"></article>
+      <section id="series-panel" class="series-panel" aria-labelledby="series-heading" hidden>
+        <div class="series-head"><h2 id="series-heading">Серии</h2><label class="season-picker">Сезон<select id="season-select"></select></label></div>
+        <p id="series-status" class="note" role="status" aria-live="polite"></p>
+        <div id="episode-list" class="episode-list"></div>
+      </section>
       <section id="inline-player" class="inline-player" aria-labelledby="player-heading">
-        <div class="watch-bar"><h2 id="player-heading">Смотреть онлайн</h2><div id="anime-options" class="anime-options" hidden><label>Серия<select id="anime-episode" disabled></select></label><label>Качество<select id="anime-quality" disabled></select></label></div><button id="toggle-source" class="source-button" aria-controls="source-panel">Выбрать источник</button></div>
+        <div class="watch-bar"><h2 id="player-heading">Смотреть онлайн</h2><div id="anime-options" class="anime-options" hidden><label>Серия<select id="anime-episode" disabled></select></label><label>Качество<select id="anime-quality" disabled></select></label></div><div class="watch-actions"><button id="next-episode" class="source-button next-episode" hidden>Следующая серия ▶</button><button id="toggle-source" class="source-button" aria-controls="source-panel">Выбрать источник</button></div></div>
         <div id="video-shell" class="video-shell cinema-player" tabindex="0" role="group" aria-label="Видеоплеер">
           <video id="embedded-video" controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
           <div class="cinema-top"><span id="control-title">DIMovie</span><span id="player-state" class="player-state">Готов к просмотру</span></div>

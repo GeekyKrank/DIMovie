@@ -27,7 +27,10 @@ def movie_record(data):
     if not isinstance(data, dict):
         raise ValueError('Некорректный фильм.')
     anime = data.get('animeId')
-    ident = anime if anime is not None else data.get('id')
+    tv = data.get('tvId')
+    if anime is not None and tv is not None:
+        raise ValueError('Некорректный ID.')
+    ident = anime if anime is not None else tv if tv is not None else data.get('id')
     if type(ident) is not int or not 0 < ident < 10**9:
         raise ValueError('Некорректный ID.')
     title = data.get('title')
@@ -42,10 +45,13 @@ def movie_record(data):
     rating = data.get('vote_average', 0)
     if not isinstance(rating, (int, float)) or not 0 <= rating <= 10:
         rating = 0
-    key = ('anime-' if anime is not None else 'movie-') + str(ident)
-    result = dict(id='anime-'+str(ident) if anime is not None else ident, title=title, poster_path=poster, release_date=date, vote_average=rating)
+    kind = 'anime' if anime is not None else 'tv' if tv is not None else 'movie'
+    key = kind + '-' + str(ident)
+    result = dict(id=ident if kind == 'movie' else key, title=title, poster_path=poster, release_date=date, vote_average=rating)
     if anime is not None:
         result['animeId'] = ident
+    if tv is not None:
+        result['tvId'] = ident
     return key, result
 
 
@@ -70,6 +76,8 @@ class Store:
         action = data.get('action', 'get')
         if action not in ('get', 'add', 'remove', 'import'):
             raise ValueError('Неизвестное действие.')
+        # Clients that do not understand series (the Android app) never see them.
+        series = data.get('series') is True
         records = []
         if action in ('add', 'remove'):
             records = [movie_record(data.get('movie'))]
@@ -92,7 +100,8 @@ class Store:
                         db.execute('INSERT INTO movies VALUES (?,?,?,?) ON CONFLICT(nick,key) DO UPDATE SET data=excluded.data,updated=excluded.updated', (nick, key, json.dumps(record, ensure_ascii=False), time.time_ns()))
                 if db.execute('SELECT COUNT(*) FROM movies WHERE nick=?', (nick,)).fetchone()[0] > 100:
                     raise ValueError('В библиотеке может быть до 100 фильмов.')
-            rows = db.execute('SELECT data FROM movies WHERE nick=? ORDER BY updated DESC', (nick,)).fetchall()
+            query = 'SELECT data FROM movies WHERE nick=?' + ('' if series else " AND key NOT LIKE 'tv-%'")
+            rows = db.execute(query + ' ORDER BY updated DESC', (nick,)).fetchall()
         return dict(nick=nick, movies=[json.loads(row[0]) for row in rows])
 
 
