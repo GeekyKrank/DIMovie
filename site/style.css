@@ -152,7 +152,7 @@ body:has(#library-tab[aria-pressed="true"]) .header{position:relative;inset:auto
 body:has(#library-tab[aria-pressed="true"]) main{padding-top:28px}
 @media(max-width:900px){body:has(#library-tab[aria-pressed="true"]) main{padding-top:24px}}
 .audio-sync{margin-top:12px;border-top:1px solid #333;padding-top:12px}.audio-sync-value{font-size:13px;margin-bottom:8px}.audio-sync-buttons{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:6px}.audio-sync button{padding:8px;background:#252525;border:1px solid #555;border-radius:6px;color:white;font:inherit;font-size:12px;cursor:pointer}.audio-sync button:disabled{opacity:.45;cursor:default}#audio-sync-reset{width:100%}
-.kind-switch{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:8px;padding:2px;margin-right:4px}.kind-switch .chip{border:0;border-radius:6px}.kind-switch[hidden]{display:none}
+.kind-switch{display:inline-flex;gap:inherit}.kind-switch[hidden]{display:none}
 .watch-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}.next-episode{color:var(--red);font-weight:700}.next-episode:hover{color:#fff}.next-episode.counting{background:var(--red);color:#000;border-radius:6px;padding:8px 12px}
 .series-panel{margin:28px 0;scroll-margin-top:20px}.series-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}.series-head h2{font-size:18px;margin:0}
 .season-picker{display:flex;align-items:center;gap:10px;font-size:12px;color:#aaa}.season-picker select{font:inherit;font-size:13px;padding:10px 12px;background:#181818;color:#fff;border:1px solid #444;border-radius:8px;max-width:60vw}
